@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>52 Days</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="theme-color" content="#e2725b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+  :root { --accent: #e2725b; --ink: #2d2a26; --soft: #8a817a; --bg: #fff8f0; --card: #fff; --ok: #5a9e6f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--ink); display: flex; justify-content: center; }
+  main { width: 100%; max-width: 440px; padding: 28px 20px 48px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  .sub { color: var(--soft); margin: 0 0 24px; }
+  .card { background: var(--card); border-radius: 18px; padding: 22px; box-shadow: 0 2px 12px rgba(0,0,0,.06); margin-bottom: 16px; }
+  label { display: block; font-weight: 600; margin: 14px 0 6px; }
+  input, select { width: 100%; font-size: 17px; padding: 12px; border: 1px solid #ddd; border-radius: 12px; background: #fff; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .chip { border: 1px solid #ddd; background: #fff; border-radius: 99px; padding: 6px 12px; font-size: 14px; cursor: pointer; }
+  button.big { width: 100%; font-size: 18px; font-weight: 700; padding: 16px; border: 0; border-radius: 14px;
+               background: var(--accent); color: #fff; cursor: pointer; margin-top: 18px; }
+  button.big.done { background: var(--ok); cursor: default; }
+  button.link { background: none; border: 0; color: var(--soft); text-decoration: underline; font-size: 14px; cursor: pointer; padding: 6px; }
+  .day { font-size: 15px; color: var(--soft); text-transform: uppercase; letter-spacing: .08em; }
+  .task { font-size: 26px; font-weight: 700; margin: 6px 0 10px; }
+  .msg { font-size: 17px; line-height: 1.45; }
+  .grid { display: grid; grid-template-columns: repeat(13, 1fr); gap: 5px; }
+  .dot { aspect-ratio: 1; border-radius: 50%; background: #eee5dc; }
+  .dot.ok { background: var(--ok); }
+  .dot.miss { background: #f1c4b8; }
+  .dot.today { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .stats { display: flex; justify-content: space-between; margin-top: 14px; color: var(--soft); font-size: 14px; }
+  .stats b { color: var(--ink); font-size: 20px; display: block; }
+  .banner { background: #fff1d6; border-radius: 12px; padding: 12px 14px; font-size: 14px; margin-bottom: 16px; }
+  .hidden { display: none; }
+  .row { display: flex; gap: 10px; }
+  .row > div { flex: 1; }
+</style>
+</head>
+<body>
+<main>
+  <h1>52 Days</h1>
+  <p class="sub">One small task. Every day. 52 days.</p>
+
+  <!-- SETUP -->
+  <section id="setup" class="hidden">
+    <div class="card">
+      <label for="taskInput">What will you do every day?</label>
+      <input id="taskInput" placeholder="e.g. 20 minute walk" maxlength="60">
+      <div class="chips">
+        <span class="chip">20 min walk</span><span class="chip">Practice piano</span>
+        <span class="chip">Read a book</span><span class="chip">Go to sleep early</span>
+      </div>
+      <div class="row">
+        <div>
+          <label for="hourInput">First reminder</label>
+          <select id="hourInput"></select>
+        </div>
+        <div>
+          <label for="everyInput">Then remind me</label>
+          <select id="everyInput">
+            <option value="1">every hour</option>
+            <option value="2" selected>every 2 hours</option>
+            <option value="3">every 3 hours</option>
+          </select>
+        </div>
+      </div>
+      <button class="big" id="startBtn">Start my 52 days</button>
+    </div>
+  </section>
+
+  <!-- TRACKER -->
+  <section id="tracker" class="hidden">
+    <div id="notifBanner" class="banner hidden">
+      Reminders are off. <button class="link" id="enableNotif">Turn on reminders</button>
+    </div>
+    <div class="card">
+      <div class="day" id="dayLabel"></div>
+      <div class="task" id="taskLabel"></div>
+      <div class="msg" id="msg"></div>
+      <button class="big" id="doneBtn">Mark today as done</button>
+    </div>
+    <div class="card">
+      <div class="grid" id="grid"></div>
+      <div class="stats">
+        <div><b id="doneCount">0</b>days done</div>
+        <div><b id="streak">0</b>day streak</div>
+        <div><b id="left">52</b>days left</div>
+      </div>
+    </div>
+    <div class="card" style="font-size:14px;color:var(--soft)">
+      <b style="color:var(--ink)">Never miss a reminder:</b> add your 52 days to your phone's calendar
+      so it alerts you even when this app is closed.
+      <button class="big" id="icsBtn" style="background:#fff;color:var(--accent);border:2px solid var(--accent)">Add reminders to my calendar</button>
+    </div>
+    <p style="text-align:center"><button class="link" id="resetBtn">Start over with a new task</button></p>
+  </section>
+</main>
+
+<script>
+const TOTAL = 52;
+const KEY = '52days';
+const $ = id => document.getElementById(id);
+
+// ---------- dates ----------
+const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return ymd(d); };
+const daysBetween = (a, b) => Math.round((parse(b) - parse(a)) / 86400000);
+const today = () => ymd(new Date());
+
+// ---------- state ----------
+let state = JSON.parse(localStorage.getItem(KEY) || 'null');
+function save() {
+  localStorage.setItem(KEY, JSON.stringify(state));
+  if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+    navigator.serviceWorker.controller.postMessage({ type: 'state', state });
+  }
+}
+const dayNum = () => daysBetween(state.start, today()) + 1;   // 1..52 (or beyond)
+const isDoneToday = () => state.done.includes(today());
+
+// ---------- encouragement ----------
+const pending = [
+  "Today is a fresh chance. Just start — the first minute is the hardest.",
+  "You don't need to be perfect, you just need to show up.",
+  "Small steps every day add up to big change.",
+  "Future you is going to be so grateful for this.",
+  "Do it now, and enjoy the rest of the day knowing it's done.",
+  "You've already proven you can do this. One more day.",
+  "Motivation follows action. Begin, and the energy will come.",
+  "This is how habits are built: one ordinary day at a time.",
+];
+const finished = [
+  "Done! You kept your promise to yourself today. 🌟",
+  "Another day in the bag. You should be proud. 💪",
+  "That's how it's done. See you tomorrow!",
+  "Consistency looks good on you. ✨",
+  "One more brick in the wall you're building. Rest well.",
+  "You showed up. That's everything. 🎉",
+];
+function milestone(n) {
+  if (n === 1) return "Day 1 — the most important day. You started! 🚀";
+  if (n === 7) return "One full week! Your new habit is taking root. 🌱";
+  if (n === 14) return "Two weeks strong. You're doing something most people only talk about.";
+  if (n === 26) return "Halfway there! 26 days down, 26 to go. 🏔️";
+  if (n === 40) return "Day 40 — the finish line is in sight. Keep going!";
+  if (n === 50) return "Only 2 days left. You're almost there!";
+  if (n === 52) return "DAY 52! You did it. This is who you are now. 🏆";
+  return null;
+}
+const pick = (arr, n) => arr[n % arr.length];
+
+// ---------- render ----------
+function render() {
+  if (!state) { $('setup').classList.remove('hidden'); $('tracker').classList.add('hidden'); return; }
+  $('setup').classList.add('hidden'); $('tracker').classList.remove('hidden');
+
+  const n = dayNum();
+  const finishedAll = n > TOTAL;
+  const done = isDoneToday();
+  $('taskLabel').textContent = state.task;
+  $('dayLabel').textContent = finishedAll ? 'Journey complete' : `Day ${n} of ${TOTAL}`;
+
+  if (finishedAll) {
+    $('msg').textContent = `You finished your 52 days with ${state.done.length} days completed. Amazing work! Start a new goal whenever you're ready.`;
+    $('doneBtn').classList.add('hidden');
+  } else {
+    $('doneBtn').classList.remove('hidden');
+    $('msg').textContent = done ? (milestone(n) && n === 52 ? milestone(n) : pick(finished, n))
+                                : (milestone(n) || pick(pending, n));
+    $('doneBtn').textContent = done ? '✓ Done for today' : 'Mark today as done';
+    $('doneBtn').classList.toggle('done', done);
+  }
+
+  // grid
+  const grid = $('grid'); grid.innerHTML = '';
+  for (let i = 0; i < TOTAL; i++) {
+    const d = addDays(state.start, i);
+    const el = document.createElement('div');
+    el.className = 'dot';
+    if (state.done.includes(d)) el.classList.add('ok');
+    else if (i < n - 1) el.classList.add('miss');
+    if (i === n - 1) el.classList.add('today');
+    el.title = `Day ${i + 1}`;
+    grid.appendChild(el);
+  }
+
+  // stats
+  $('doneCount').textContent = state.done.length;
+  let s = 0, d = done ? today() : addDays(today(), -1);
+  while (state.done.includes(d)) { s++; d = addDays(d, -1); }
+  $('streak').textContent = s;
+  $('left').textContent = Math.max(0, TOTAL - Math.min(n, TOTAL) + (done || finishedAll ? 0 : 1));
+
+  $('notifBanner').classList.toggle('hidden', !('Notification' in window) || Notification.permission === 'granted');
+}
+
+// ---------- reminders ----------
+async function notify(title, body) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+  if (reg) reg.showNotification(title, { body, icon: 'icon.svg', tag: 'daily', renotify: true });
+  else new Notification(title, { body, icon: 'icon.svg' });
+}
+
+function checkReminder() {
+  render();
+  if (!state || isDoneToday() || dayNum() > TOTAL) return;
+  const now = new Date(), h = now.getHours();
+  if (h < state.hour || h >= 23) return;
+  if ((h - state.hour) % state.every !== 0) return;
+  const slot = today() + '@' + h;
+  if (state.lastPing === slot) return;
+  state.lastPing = slot; save();
+  const late = h >= 20;
+  notify(`Day ${dayNum()}: ${state.task}`,
+    late ? "The day's almost over — there's still time. Don't break the chain! 🔗"
+         : milestone(dayNum()) || pick(pending, h));
+}
+
+async function enableNotifications() {
+  if (!('Notification' in window)) return;
+  await Notification.requestPermission();
+  render();
+  // Background reminders where supported (installed app on Android Chrome)
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    if ('periodicSync' in reg) await reg.periodicSync.register('daily-reminder', { minInterval: 60 * 60 * 1000 });
+  } catch (e) {}
+}
+
+// ---------- calendar (.ics) backup ----------
+function downloadIcs() {
+  const esc = t => t.replace(/[\\;,]/g, m => '\\' + m);
+  const pad = n => String(n).padStart(2, '0');
+  const stamp = ymd(new Date()).replace(/-/g, '') + 'T000000';
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//52days//EN', 'CALSCALE:GREGORIAN'];
+  for (let i = 0; i < TOTAL; i++) {
+    const d = addDays(state.start, i).replace(/-/g, '');
+    if (addDays(state.start, i) < today()) continue;
+    const start = `${d}T${pad(state.hour)}0000`, end = `${d}T${pad(state.hour)}3000`;
+    lines.push('BEGIN:VEVENT', `UID:52days-${state.start}-${i}`, `DTSTAMP:${stamp}`,
+      `DTSTART:${start}`, `DTEND:${end}`,
+      `SUMMARY:Day ${i + 1}/52: ${esc(state.task)}`,
+      `DESCRIPTION:${esc(milestone(i + 1) || pick(pending, i))} Mark it done in your 52 Days app.`,
+      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${state.task}`, 'TRIGGER:PT0M', 'END:VALARM',
+      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:Still time for: ${state.task}`, `TRIGGER:PT${Math.max(1, 20 - state.hour)}H`, 'END:VALARM',
+      'END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = '52-days.ics'; a.click();
+}
+
+// ---------- wiring ----------
+for (let h = 5; h <= 22; h++) {
+  const o = document.createElement('option');
+  o.value = h; o.textContent = (h % 12 || 12) + ':00 ' + (h < 12 ? 'AM' : 'PM');
+  if (h === 9) o.selected = true;
+  $('hourInput').appendChild(o);
+}
+document.querySelectorAll('.chip').forEach(c => c.onclick = () => $('taskInput').value = c.textContent);
+
+$('startBtn').onclick = async () => {
+  const task = $('taskInput').value.trim();
+  if (!task) { $('taskInput').focus(); return; }
+  state = { task, start: today(), hour: +$('hourInput').value, every: +$('everyInput').value, done: [], lastPing: null };
+  save(); render();
+  await enableNotifications();
+  checkReminder();
+};
+$('doneBtn').onclick = () => {
+  if (isDoneToday()) return;
+  state.done.push(today()); save(); render();
+  if (navigator.vibrate) navigator.vibrate(80);
+};
+$('enableNotif').onclick = enableNotifications;
+$('icsBtn').onclick = downloadIcs;
+$('resetBtn').onclick = () => {
+  if (confirm('Start over? Your progress will be erased.')) { state = null; localStorage.removeItem(KEY); save(); render(); }
+};
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => state && save());
+}
+render();
+checkReminder();
+setInterval(checkReminder, 60 * 1000);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkReminder());
+</script>
+</body>

@@ -16,7 +16,7 @@ const slot = hour < 11 ? 9 : hour < 15 ? 12 : 18;
   if (!subs.length) return console.log('No phones connected yet.');
   for (const sub of subs) {
     try {
-      await webpush.sendNotification(sub, JSON.stringify({ h: slot }), { TTL: 3 * 3600 });
+      await webpush.sendNotification(sub, JSON.stringify(process.env.TEST ? { test: true } : { h: slot }), { TTL: 3 * 3600 });
       console.log('Sent', slot, sub.endpoint.slice(0, 40));
     } catch (e) {
       console.log('Failed', e.statusCode, e.body);

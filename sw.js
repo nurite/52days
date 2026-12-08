@@ -1,6 +1,6 @@
 // Service worker: offline cache + push reminders
 importScripts('messages.js');
-const CACHE = '52days-v2';
+const CACHE = '52days-v3';
 const FILES = ['./', './index.html', './messages.js', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
@@ -23,8 +23,13 @@ self.addEventListener('message', e => {
 // Scheduled push from GitHub Actions at 9:00, 12:00 and 18:00
 self.addEventListener('push', e => {
   e.waitUntil((async () => {
-    let hour = new Date().getHours();
-    try { const p = e.data && e.data.json(); if (p && p.h) hour = p.h; } catch (_) {}
+    let hour = new Date().getHours(), p = null;
+    try { p = e.data && e.data.json(); if (p && p.h) hour = p.h; } catch (_) {}
+    if (p && p.test) {
+      return self.registration.showNotification('52 Days: test reminder', {
+        body: "It works! Your walk reminders will come at 9:00, 12:00 and 18:00. 🚶‍♀️", icon: 'icon.svg', tag: 'test',
+      });
+    }
     const st = await loadState();
     const n = st ? dayNumber(st) : 0;
     const remind = st && n >= 1 && n <= TOTAL && !st.done.includes(todayYmd());

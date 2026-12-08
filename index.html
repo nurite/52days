@@ -56,28 +56,30 @@
         <span class="chip">20 min walk</span><span class="chip">Practice piano</span>
         <span class="chip">Read a book</span><span class="chip">Go to sleep early</span>
       </div>
-      <div class="row">
-        <div>
-          <label for="hourInput">First reminder</label>
-          <select id="hourInput"></select>
-        </div>
-        <div>
-          <label for="everyInput">Then remind me</label>
-          <select id="everyInput">
-            <option value="1">every hour</option>
-            <option value="2" selected>every 2 hours</option>
-            <option value="3">every 3 hours</option>
-          </select>
-        </div>
-      </div>
+      <label for="startInput">Day 1 is</label>
+      <select id="startInput">
+        <option value="0">Today</option>
+        <option value="1" selected>Tomorrow</option>
+      </select>
+      <p style="font-size:14px;color:var(--soft);margin:14px 0 0">Reminders come at 9:00, 12:00 and 18:00 until you mark the day done.</p>
       <button class="big" id="startBtn">Start my 52 days</button>
     </div>
   </section>
 
   <!-- TRACKER -->
   <section id="tracker" class="hidden">
-    <div id="notifBanner" class="banner hidden">
-      Reminders are off. <button class="link" id="enableNotif">Turn on reminders</button>
+    <div id="notifCard" class="card hidden">
+      <b>Turn on reminders</b>
+      <p id="notifHelp" style="font-size:14px;color:var(--soft);margin:6px 0 0"></p>
+      <button class="big" id="enableNotif">Turn on reminders</button>
+    </div>
+    <div id="codeCard" class="card hidden">
+      <b>Reminders are on ✓</b>
+      <p style="font-size:14px;color:var(--soft);margin:6px 0 10px">Last step: copy this code and send it to Claude in the chat.
+        It connects this phone to the daily reminders.</p>
+      <textarea id="codeBox" readonly style="width:100%;height:70px;font-size:11px;border-radius:10px;border:1px solid #ddd;padding:8px"></textarea>
+      <button class="big" id="copyBtn">Copy code</button>
+      <p style="text-align:center;margin:8px 0 0"><button class="link" id="codeSent">I've sent it, hide this</button></p>
     </div>
     <div class="card">
       <div class="day" id="dayLabel"></div>
@@ -93,206 +95,117 @@
         <div><b id="left">52</b>days left</div>
       </div>
     </div>
-    <div class="card" style="font-size:14px;color:var(--soft)">
-      <b style="color:var(--ink)">Never miss a reminder:</b> add your 52 days to your phone's calendar
-      so it alerts you even when this app is closed.
-      <button class="big" id="icsBtn" style="background:#fff;color:var(--accent);border:2px solid var(--accent)">Add reminders to my calendar</button>
-    </div>
-    <p style="text-align:center"><button class="link" id="resetBtn">Start over with a new task</button></p>
+    <p style="text-align:center"><button class="link" id="showCode">Show reminder code</button> · <button class="link" id="resetBtn">Start over</button></p>
   </section>
 </main>
 
+<script src="messages.js"></script>
 <script>
-const TOTAL = 52;
 const KEY = '52days';
+const VAPID_PUBLIC = 'BKnX3UFAZ_Kt5zmRH8xwvvedM1X08T8dxzpQ_g6rRTw0d_mYXHdAggKjECNj2gCnvMMXNcJB_IFNUrCY9jre5Z8';
 const $ = id => document.getElementById(id);
 
-// ---------- dates ----------
-const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
-const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return ymd(d); };
-const daysBetween = (a, b) => Math.round((parse(b) - parse(a)) / 86400000);
-const today = () => ymd(new Date());
-
-// ---------- state ----------
 let state = JSON.parse(localStorage.getItem(KEY) || 'null');
-function save() {
-  localStorage.setItem(KEY, JSON.stringify(state));
-  if (navigator.serviceWorker && navigator.serviceWorker.controller) {
-    navigator.serviceWorker.controller.postMessage({ type: 'state', state });
-  }
+async function save() {
+  if (state) localStorage.setItem(KEY, JSON.stringify(state)); else localStorage.removeItem(KEY);
+  if (!('serviceWorker' in navigator)) return;
+  const reg = await navigator.serviceWorker.ready;
+  (navigator.serviceWorker.controller || reg.active).postMessage({ type: 'state', state });
 }
-const dayNum = () => daysBetween(state.start, today()) + 1;   // 1..52 (or beyond)
-const isDoneToday = () => state.done.includes(today());
+const isDoneToday = () => state.done.includes(todayYmd());
 
-// ---------- encouragement ----------
-const pending = [
-  "Today is a fresh chance. Just start — the first minute is the hardest.",
-  "You don't need to be perfect, you just need to show up.",
-  "Small steps every day add up to big change.",
-  "Future you is going to be so grateful for this.",
-  "Do it now, and enjoy the rest of the day knowing it's done.",
-  "You've already proven you can do this. One more day.",
-  "Motivation follows action. Begin, and the energy will come.",
-  "This is how habits are built: one ordinary day at a time.",
-];
-const finished = [
-  "Done! You kept your promise to yourself today. 🌟",
-  "Another day in the bag. You should be proud. 💪",
-  "That's how it's done. See you tomorrow!",
-  "Consistency looks good on you. ✨",
-  "One more brick in the wall you're building. Rest well.",
-  "You showed up. That's everything. 🎉",
-];
-function milestone(n) {
-  if (n === 1) return "Day 1 — the most important day. You started! 🚀";
-  if (n === 7) return "One full week! Your new habit is taking root. 🌱";
-  if (n === 14) return "Two weeks strong. You're doing something most people only talk about.";
-  if (n === 26) return "Halfway there! 26 days down, 26 to go. 🏔️";
-  if (n === 40) return "Day 40 — the finish line is in sight. Keep going!";
-  if (n === 50) return "Only 2 days left. You're almost there!";
-  if (n === 52) return "DAY 52! You did it. This is who you are now. 🏆";
-  return null;
-}
-const pick = (arr, n) => arr[n % arr.length];
-
-// ---------- render ----------
 function render() {
   if (!state) { $('setup').classList.remove('hidden'); $('tracker').classList.add('hidden'); return; }
   $('setup').classList.add('hidden'); $('tracker').classList.remove('hidden');
 
-  const n = dayNum();
-  const finishedAll = n > TOTAL;
-  const done = isDoneToday();
+  const n = dayNumber(state), done = isDoneToday();
   $('taskLabel').textContent = state.task;
-  $('dayLabel').textContent = finishedAll ? 'Journey complete' : `Day ${n} of ${TOTAL}`;
-
-  if (finishedAll) {
-    $('msg').textContent = `You finished your 52 days with ${state.done.length} days completed. Amazing work! Start a new goal whenever you're ready.`;
-    $('doneBtn').classList.add('hidden');
+  $('doneBtn').classList.toggle('hidden', n < 1 || n > TOTAL);
+  if (n < 1) {
+    $('dayLabel').textContent = 'Starts tomorrow';
+    $('msg').textContent = "Tomorrow is Day 1. Get ready, you're going to do great! 🌅";
+  } else if (n > TOTAL) {
+    $('dayLabel').textContent = 'Journey complete';
+    $('msg').textContent = `You finished your 52 days with ${state.done.length} days completed. Amazing work! 🏆`;
   } else {
-    $('doneBtn').classList.remove('hidden');
-    $('msg').textContent = done ? (milestone(n) && n === 52 ? milestone(n) : pick(finished, n))
-                                : (milestone(n) || pick(pending, n));
+    $('dayLabel').textContent = `Day ${n} of ${TOTAL}`;
+    $('msg').textContent = done ? pick(FINISHED, n) : (milestone(n) || pick(PENDING, n));
     $('doneBtn').textContent = done ? '✓ Done for today' : 'Mark today as done';
     $('doneBtn').classList.toggle('done', done);
   }
 
-  // grid
   const grid = $('grid'); grid.innerHTML = '';
   for (let i = 0; i < TOTAL; i++) {
-    const d = addDays(state.start, i);
-    const el = document.createElement('div');
+    const d = addDays(state.start, i), el = document.createElement('div');
     el.className = 'dot';
-    if (state.done.includes(d)) el.classList.add('ok');
-    else if (i < n - 1) el.classList.add('miss');
+    if (state.done.includes(d)) el.classList.add('ok'); else if (i < n - 1) el.classList.add('miss');
     if (i === n - 1) el.classList.add('today');
-    el.title = `Day ${i + 1}`;
     grid.appendChild(el);
   }
-
-  // stats
   $('doneCount').textContent = state.done.length;
-  let s = 0, d = done ? today() : addDays(today(), -1);
+  let s = 0, d = done ? todayYmd() : addDays(todayYmd(), -1);
   while (state.done.includes(d)) { s++; d = addDays(d, -1); }
   $('streak').textContent = s;
-  $('left').textContent = Math.max(0, TOTAL - Math.min(n, TOTAL) + (done || finishedAll ? 0 : 1));
+  $('left').textContent = n < 1 ? TOTAL : Math.max(0, TOTAL - n + (done ? 0 : 1));
 
-  $('notifBanner').classList.toggle('hidden', !('Notification' in window) || Notification.permission === 'granted');
+  const granted = 'Notification' in window && Notification.permission === 'granted';
+  $('notifCard').classList.toggle('hidden', granted && !!state.code);
+  $('codeCard').classList.toggle('hidden', !state.code || state.codeSent);
+  $('codeBox').value = state.code || '';
 }
 
-// ---------- reminders ----------
-async function notify(title, body) {
-  if (!('Notification' in window) || Notification.permission !== 'granted') return;
-  const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
-  if (reg) reg.showNotification(title, { body, icon: 'icon.svg', tag: 'daily', renotify: true });
-  else new Notification(title, { body, icon: 'icon.svg' });
+// ---------- push reminders ----------
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+function helpText() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+    return isIOS && !standalone
+      ? 'On iPhone: tap the Share button, choose "Add to Home Screen", then open 52 Days from your home screen and tap the button below.'
+      : "This browser can't receive reminders. Try Chrome (Android) or Safari (iPhone, added to Home Screen).";
+  }
+  return "Allow notifications when asked, and you'll get a reminder at 9:00, 12:00 and 18:00 until you mark the day done.";
 }
-
-function checkReminder() {
-  render();
-  if (!state || isDoneToday() || dayNum() > TOTAL) return;
-  const now = new Date(), h = now.getHours();
-  if (h < state.hour || h >= 23) return;
-  if ((h - state.hour) % state.every !== 0) return;
-  const slot = today() + '@' + h;
-  if (state.lastPing === slot) return;
-  state.lastPing = slot; save();
-  const late = h >= 20;
-  notify(`Day ${dayNum()}: ${state.task}`,
-    late ? "The day's almost over — there's still time. Don't break the chain! 🔗"
-         : milestone(dayNum()) || pick(pending, h));
-}
+const b64ToBytes = b64 => { const p = '='.repeat((4 - b64.length % 4) % 4); const s = atob((b64 + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(s, c => c.charCodeAt(0)); };
 
 async function enableNotifications() {
-  if (!('Notification' in window)) return;
-  await Notification.requestPermission();
-  render();
-  // Background reminders where supported (installed app on Android Chrome)
-  try {
-    const reg = await navigator.serviceWorker.ready;
-    if ('periodicSync' in reg) await reg.periodicSync.register('daily-reminder', { minInterval: 60 * 60 * 1000 });
-  } catch (e) {}
-}
-
-// ---------- calendar (.ics) backup ----------
-function downloadIcs() {
-  const esc = t => t.replace(/[\\;,]/g, m => '\\' + m);
-  const pad = n => String(n).padStart(2, '0');
-  const stamp = ymd(new Date()).replace(/-/g, '') + 'T000000';
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//52days//EN', 'CALSCALE:GREGORIAN'];
-  for (let i = 0; i < TOTAL; i++) {
-    const d = addDays(state.start, i).replace(/-/g, '');
-    if (addDays(state.start, i) < today()) continue;
-    const start = `${d}T${pad(state.hour)}0000`, end = `${d}T${pad(state.hour)}3000`;
-    lines.push('BEGIN:VEVENT', `UID:52days-${state.start}-${i}`, `DTSTAMP:${stamp}`,
-      `DTSTART:${start}`, `DTEND:${end}`,
-      `SUMMARY:Day ${i + 1}/52: ${esc(state.task)}`,
-      `DESCRIPTION:${esc(milestone(i + 1) || pick(pending, i))} Mark it done in your 52 Days app.`,
-      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${state.task}`, 'TRIGGER:PT0M', 'END:VALARM',
-      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:Still time for: ${state.task}`, `TRIGGER:PT${Math.max(1, 20 - state.hour)}H`, 'END:VALARM',
-      'END:VEVENT');
-  }
-  lines.push('END:VCALENDAR');
-  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = '52-days.ics'; a.click();
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) { alert(helpText()); return; }
+  if (await Notification.requestPermission() !== 'granted') { alert('Notifications were blocked. Allow them for this app in your phone settings, then try again.'); return; }
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUBLIC) });
+  state.code = btoa(JSON.stringify(sub));
+  state.codeSent = false;
+  await save(); render();
+  reg.showNotification('52 Days', { body: "Reminders are on! I'll nudge you at 9:00, 12:00 and 18:00. 💪", icon: 'icon.svg' });
 }
 
 // ---------- wiring ----------
-for (let h = 5; h <= 22; h++) {
-  const o = document.createElement('option');
-  o.value = h; o.textContent = (h % 12 || 12) + ':00 ' + (h < 12 ? 'AM' : 'PM');
-  if (h === 9) o.selected = true;
-  $('hourInput').appendChild(o);
-}
 document.querySelectorAll('.chip').forEach(c => c.onclick = () => $('taskInput').value = c.textContent);
-
 $('startBtn').onclick = async () => {
   const task = $('taskInput').value.trim();
   if (!task) { $('taskInput').focus(); return; }
-  state = { task, start: today(), hour: +$('hourInput').value, every: +$('everyInput').value, done: [], lastPing: null };
-  save(); render();
-  await enableNotifications();
-  checkReminder();
+  state = { task, start: addDays(todayYmd(), +$('startInput').value), done: [] };
+  await save(); render();
 };
-$('doneBtn').onclick = () => {
+$('doneBtn').onclick = async () => {
   if (isDoneToday()) return;
-  state.done.push(today()); save(); render();
+  state.done.push(todayYmd()); await save(); render();
   if (navigator.vibrate) navigator.vibrate(80);
 };
 $('enableNotif').onclick = enableNotifications;
-$('icsBtn').onclick = downloadIcs;
-$('resetBtn').onclick = () => {
-  if (confirm('Start over? Your progress will be erased.')) { state = null; localStorage.removeItem(KEY); save(); render(); }
+$('copyBtn').onclick = async () => {
+  try { await navigator.clipboard.writeText(state.code); $('copyBtn').textContent = 'Copied ✓'; }
+  catch (e) { $('codeBox').select(); document.execCommand('copy'); $('copyBtn').textContent = 'Copied ✓'; }
 };
+$('codeSent').onclick = async () => { state.codeSent = true; await save(); render(); };
+$('showCode').onclick = async () => { if (!state.code) return enableNotifications(); state.codeSent = false; await save(); render(); };
+$('resetBtn').onclick = async () => { if (confirm('Start over? Your progress will be erased.')) { state = null; await save(); render(); } };
+$('notifHelp').textContent = helpText();
 
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => state && save());
-}
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => state && save());
 render();
-checkReminder();
-setInterval(checkReminder, 60 * 1000);
-document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkReminder());
+setInterval(render, 60 * 1000);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && render());
 </script>
 </body>
+</html>

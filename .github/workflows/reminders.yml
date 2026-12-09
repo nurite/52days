@@ -1,8 +1,5 @@
 name: Daily reminders
 on:
-  schedule:
-    # 9:00, 12:00 and 18:00 Israel time (UTC+2 in winter)
-    - cron: '0 7,10,16 * * *'
   workflow_dispatch:
 jobs:
   send:
